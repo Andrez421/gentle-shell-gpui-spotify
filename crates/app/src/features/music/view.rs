@@ -571,7 +571,7 @@ impl Music {
                             .truncate()
                             .child(format!(
                                 "{} ({})",
-                                language::text(cx, "music.spotify.playlist.title"),
+                                language::text(cx, "music.youtube.tracks.title"),
                                 self.youtube_tracks.len()
                             )),
                     )

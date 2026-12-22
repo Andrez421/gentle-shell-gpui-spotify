@@ -4259,8 +4259,8 @@
   "music.youtube.title": "YouTube Music",
   "music.youtube.subtitle": "Reproducción desde YouTube Music",
   "music.youtube.connect_hint": "Conecta tu cuenta para ver tus playlists",
-  "music.youtube.mood.placeholder": "Buscar playlists en YouTube Music…",
-  "music.youtube.mood.hint": "Escribe para buscar playlists en YouTube Music y elige una.",
+  "music.youtube.mood.placeholder": "Buscar música en YouTube Music…",
+  "music.youtube.mood.hint": "Escribe para buscar canciones en YouTube Music y elige una.",
   "music.youtube.attribution": "Reproducción desde YouTube Music",
   "music.youtube.setup.step1": "1. Pulsa «Abrir YouTube Music» e inicia sesión con tu cuenta.",
   "music.youtube.setup.step2": "2. Vuelve aquí y pulsa «Conectar YouTube Music»: la app lee la sesión de YouTube de tu navegador (Chrome, Chromium, Brave, Firefox o Edge) sin pedirte la contraseña.",
@@ -4284,7 +4284,7 @@
   "music.youtube.error.helper": "YouTube Music devolvió un error:",
   "music.youtube.error.player": "No se pudo reproducir con mpv:",
   "music.youtube.error.timeout": "YouTube Music tardó demasiado en responder.",
-  "music.youtube.error.empty_search": "Ninguna playlist de YouTube Music coincide con esa búsqueda.",
+  "music.youtube.error.empty_search": "Ninguna canción de YouTube Music coincide con esa búsqueda.",
   "music.youtube.error.empty_playlist": "Esa playlist de YouTube Music no tiene canciones disponibles.",
   "music.youtube.error.no_playlists": "Tu cuenta de YouTube Music no tiene playlists en la biblioteca.",
   "music.youtube.setup.manual": "Usar cabeceras manuales",
@@ -4294,5 +4294,7 @@
   "music.youtube.setup.manual.connect": "Guardar cabeceras y conectar",
   "music.youtube.setup.manual.back": "Volver a conexión automática",
   "music.youtube.browser.login_hint": "Se abrió YouTube Music: inicia sesión en esa pestaña y vuelve a pulsar «Conectar YouTube Music».",
-  "music.youtube.error.browser": "No se pudo leer la sesión de YouTube Music del navegador:"
+  "music.youtube.error.browser": "No se pudo leer la sesión de YouTube Music del navegador:",
+  "music.youtube.tracks.title": "Canciones",
+  "music.youtube.search.results": "Resultados de búsqueda"
 }

@@ -261,8 +261,10 @@ pub fn playlist(id: &str) -> Result<PlaylistDetail, YtError> {
     serde_json::from_value(value).map_err(|error| YtError::Helper(format!("playlist: {error}")))
 }
 
-pub fn search_playlists(query: &str) -> Result<Vec<Playlist>, YtError> {
-    playlist_list(run_helper("search", Some(query), None, CALL_TIMEOUT)?)
+pub fn search_tracks(query: &str) -> Result<Vec<Track>, YtError> {
+    let value = run_helper("search-songs", Some(query), None, CALL_TIMEOUT)?;
+    serde_json::from_value(value["tracks"].clone())
+        .map_err(|error| YtError::Helper(format!("search songs: {error}")))
 }
 
 fn stream_target(id: &str) -> Result<(String, String), YtError> {

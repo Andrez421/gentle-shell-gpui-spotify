@@ -925,7 +925,7 @@ impl Music {
         });
     }
 
-    fn search_youtube_playlists(&mut self, query: String, cx: &mut Context<Self>) {
+    fn search_youtube_music(&mut self, query: String, cx: &mut Context<Self>) {
         if !self.youtube_connected {
             self.note = Some((
                 language::text(cx, "music.youtube.error.connect_first"),
@@ -938,16 +938,19 @@ impl Music {
             return;
         }
         let provider = self.provider;
+        let label_query = query.clone();
         self.job_seq = self.job_seq.wrapping_add(1);
         let seq = self.job_seq;
         self.youtube_playlists.clear();
+        self.youtube_tracks.clear();
+        self.youtube_playlist_name.clear();
         self.job = Some(Job::Searching(query.clone()));
         self.note = None;
         cx.notify();
         self._job = cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { youtube::search_playlists(&query) })
+                .spawn(async move { youtube::search_tracks(&query) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if this.provider != provider || this.job_seq != seq {
@@ -955,14 +958,19 @@ impl Music {
                 }
                 this.job = None;
                 match result {
-                    Ok(playlists) => {
-                        if playlists.is_empty() {
+                    Ok(tracks) => {
+                        if tracks.is_empty() {
                             this.note = Some((
                                 language::text(cx, "music.youtube.error.empty_search"),
                                 false,
                             ));
                         } else {
-                            this.youtube_playlists = playlists;
+                            this.youtube_tracks = tracks;
+                            this.youtube_playlist_name = format!(
+                                "{} “{label_query}”",
+                                language::text(cx, "music.youtube.search.results")
+                            );
+                            this.playlist_open = true;
                             this.note = None;
                         }
                     }
@@ -1440,7 +1448,7 @@ impl Music {
                 cx.notify();
                 return;
             }
-            self.search_youtube_playlists(mood, cx);
+            self.search_youtube_music(mood, cx);
             return;
         }
         if self.provider == Provider::Spotify {

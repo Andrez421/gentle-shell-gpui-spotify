@@ -4259,8 +4259,8 @@
   "music.youtube.title": "YouTube Music",
   "music.youtube.subtitle": "Playback from YouTube Music",
   "music.youtube.connect_hint": "Connect your account to see your playlists",
-  "music.youtube.mood.placeholder": "Search YouTube Music playlists…",
-  "music.youtube.mood.hint": "Type to search YouTube Music playlists and pick one.",
+  "music.youtube.mood.placeholder": "Search YouTube Music…",
+  "music.youtube.mood.hint": "Type to search YouTube Music songs and pick one.",
   "music.youtube.attribution": "Playback from YouTube Music",
   "music.youtube.setup.step1": "1. Click “Open YouTube Music” and sign in with your account.",
   "music.youtube.setup.step2": "2. Come back here and click “Connect YouTube Music”: the app reads the YouTube session from your browser (Chrome, Chromium, Brave, Firefox or Edge) without asking for your password.",
@@ -4284,7 +4284,7 @@
   "music.youtube.error.helper": "YouTube Music returned an error:",
   "music.youtube.error.player": "Could not play with mpv:",
   "music.youtube.error.timeout": "YouTube Music took too long to answer.",
-  "music.youtube.error.empty_search": "No YouTube Music playlist matches that search.",
+  "music.youtube.error.empty_search": "No YouTube Music song matches that search.",
   "music.youtube.error.empty_playlist": "That YouTube Music playlist has no available songs.",
   "music.youtube.error.no_playlists": "Your YouTube Music account has no playlists in the library.",
   "music.youtube.setup.manual": "Use manual headers",
@@ -4294,5 +4294,7 @@
   "music.youtube.setup.manual.connect": "Save headers and connect",
   "music.youtube.setup.manual.back": "Back to automatic connection",
   "music.youtube.browser.login_hint": "YouTube Music opened: sign in on that tab and click “Connect YouTube Music” again.",
-  "music.youtube.error.browser": "Could not read the YouTube Music session from the browser:"
+  "music.youtube.error.browser": "Could not read the YouTube Music session from the browser:",
+  "music.youtube.tracks.title": "Songs",
+  "music.youtube.search.results": "Search results"
 }
