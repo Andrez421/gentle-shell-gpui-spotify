@@ -104,6 +104,58 @@ def validate_session(yt):
         raise ValueError("la sesión de YouTube Music no devolvió una cuenta")
 
 
+def source_file():
+    path = auth_file()
+    if not path:
+        return ""
+    return os.path.join(os.path.dirname(os.path.abspath(path)), "youtube-auth-source.txt")
+
+
+def write_source(source):
+    path = source_file()
+    if path:
+        write_private(path, source + "\n")
+
+
+def auth_source():
+    try:
+        with open(source_file(), encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
+
+def save_auth(auth):
+    path = auth_file()
+    if not path:
+        fail("missing auth path", code="helper")
+    write_private(path, json.dumps(auth, ensure_ascii=True, sort_keys=True) + "\n")
+    write_cookies(auth)
+
+
+def normalize_track(item):
+    if item.get("isAvailable") is False:
+        return None
+    vid = item.get("videoId")
+    if not vid:
+        return None
+    artists = []
+    for artist in (item.get("artists") or []):
+        name = artist.get("name") if isinstance(artist, dict) else str(artist)
+        if name:
+            artists.append(str(name))
+    duration = item.get("duration") or item.get("length") or ""
+    if not duration and item.get("duration_seconds"):
+        secs = int(item.get("duration_seconds") or 0)
+        duration = f"{secs // 60}:{secs % 60:02d}"
+    return {
+        "id": str(vid),
+        "title": str(item.get("title") or ""),
+        "artists": ", ".join(artists),
+        "duration": str(duration),
+    }
+
+
 def connect():
     _, YTMusic = ytmusicapi()
     raw = sys.stdin.read()
@@ -118,11 +170,8 @@ def connect():
         validate_session(yt)
     except Exception as exc:
         fail(clean(exc), code="invalid_headers")
-    path = auth_file()
-    if not path:
-        fail("missing auth path", code="helper")
-    write_private(path, json.dumps(auth, ensure_ascii=True, sort_keys=True) + "\n")
-    write_cookies(auth)
+    save_auth(auth)
+    write_source("manual")
     ok()
 
 
@@ -162,22 +211,20 @@ def chromium_profiles(browser):
     return [path for _, path in found]
 
 
-def connect_browser():
-    """Read the user's existing browser YouTube session (explicit click only).
 
-    Uses yt-dlp's cookie database reader. Linux Chrome/Chromium cookies are
-    often encrypted with the GNOME keyring (`v11`); yt-dlp may assume the
-    basic store on non-GNOME desktops such as Hyprland, so retry explicitly
-    with the GNOME keyring. Tries each browser profile until one has a
-    YouTube session. Only the resulting request headers and a private
-    cookies file are stored, owner-only.
-    """
-    try:
-        from yt_dlp.cookies import extract_cookies_from_browser
-        from ytmusicapi.auth.browser import setup_browser
-        from ytmusicapi.helpers import get_authorization, sapisid_from_cookie
-    except Exception as exc:
-        fail(clean(exc), code="missing_dep")
+class BrowserAuthError(Exception):
+    def __init__(self, detail, saw_session=False):
+        super().__init__(detail)
+        self.detail = detail
+        self.saw_session = saw_session
+
+
+def browser_auth():
+    """Extract and validate the signed-in YouTube Music session from a browser."""
+    from yt_dlp.cookies import extract_cookies_from_browser
+    from ytmusicapi.auth.browser import setup_browser
+    from ytmusicapi.helpers import get_authorization, sapisid_from_cookie
+
     _, YTMusic = ytmusicapi()
 
     class QuietLogger:
@@ -202,13 +249,12 @@ def connect_browser():
 
     for browser in ("chrome", "chromium", "brave", "edge", "vivaldi", "opera", "firefox"):
         if browser == "firefox":
-            attempts = [(None, None)]  # (profile, keyring)
+            attempts = [(None, None)]
         else:
             profiles = chromium_profiles(browser)
             if not profiles:
                 continue
             attempts = [(profile, keyring) for profile in profiles for keyring in keyrings]
-        browser_had_session = False
         for profile, keyring in attempts:
             try:
                 kwargs = {"logger": logger}
@@ -229,7 +275,6 @@ def connect_browser():
                 continue
             if not cookie or "__Secure-3PAPISID" not in cookie:
                 continue
-            browser_had_session = True
             saw_session = True
             try:
                 sapisid = sapisid_from_cookie(cookie)
@@ -241,24 +286,52 @@ def connect_browser():
                 )
                 auth = json.loads(setup_browser(headers_raw=raw))
                 yt = YTMusic(auth=auth)
-                # Validate the session before writing anything to disk.
                 validate_session(yt)
+                return auth, browser
             except Exception as exc:
                 errors.append(f"{browser}: {clean(exc)[:120]}")
                 continue
-            path = auth_file()
-            if not path:
-                fail("missing auth path", code="helper")
-            write_private(path, json.dumps(auth, ensure_ascii=True, sort_keys=True) + "\n")
-            write_cookies(auth)
-            ok(browser=browser)
-            return
-        if browser_had_session:
-            continue
     detail = "; ".join(errors[-2:]) if errors else "no signed-in YouTube session in supported browsers"
-    if saw_session:
-        fail(detail, code="browser_error")
-    fail(detail, code="no_browser_session")
+    raise BrowserAuthError(detail, saw_session)
+
+
+def refresh_browser_auth():
+    """Refresh a browser-sourced session when its snapshot expires (cookie rotation)."""
+    if auth_source() != "browser":
+        return False
+    try:
+        auth, _ = browser_auth()
+    except Exception:
+        return False
+    try:
+        save_auth(auth)
+        write_source("browser")
+        return True
+    except Exception:
+        return False
+
+
+def connect_browser():
+    """Explicit Connect button: read the browser's YouTube session and store it.
+
+    Linux Chrome/Chromium cookies are often encrypted with the GNOME keyring
+    (`v11`); yt-dlp may assume the basic store on non-GNOME desktops such as
+    Hyprland, so browser_auth retries explicitly with the GNOME keyring and
+    walks every browser profile newest first.
+    """
+    try:
+        from yt_dlp.cookies import extract_cookies_from_browser  # noqa: F401
+    except Exception as exc:
+        fail(clean(exc), code="missing_dep")
+    try:
+        auth, browser = browser_auth()
+    except BrowserAuthError as exc:
+        fail(exc.detail, code="browser_error" if exc.saw_session else "no_browser_session")
+    except Exception as exc:
+        fail(clean(exc), code="helper")
+    save_auth(auth)
+    write_source("browser")
+    ok(browser=browser)
 
 def client(required=True):
     _, YTMusic = ytmusicapi()
@@ -293,79 +366,81 @@ def normalize_playlist(item, from_search=False):
     }
 
 
+
 def playlists():
     yt = client(required=True)
+
+    def fetch(yt_obj):
+        return yt_obj.get_library_playlists(limit=100) or []
+
     try:
-        items = yt.get_library_playlists(limit=100) or []
+        items = fetch(yt)
     except Exception as exc:
-        fail(clean(exc), code="helper")
+        if not refresh_browser_auth():
+            fail(clean(exc), code="helper")
+        yt = client(required=True)
+        try:
+            items = fetch(yt)
+        except Exception as exc2:
+            fail(clean(exc2), code="helper")
+    if not items and refresh_browser_auth():
+        yt = client(required=True)
+        try:
+            items = fetch(yt)
+        except Exception as exc:
+            fail(clean(exc), code="helper")
+    if not items:
+        try:
+            validate_session(yt)
+        except Exception:
+            fail("session expired", code="not_connected")
     out = []
     for item in items:
-        p = normalize_playlist(item)
-        if p:
-            out.append(p)
+        entry = normalize_playlist(item)
+        if entry:
+            out.append(entry)
     ok(playlists=out)
 
+
+def fetch_playlist(yt, playlist_id):
+    last_error = None
+    ids = [playlist_id]
+    if not playlist_id.startswith("VL"):
+        ids.append("VL" + playlist_id)
+    for pid in ids:
+        try:
+            data = yt.get_playlist(pid, limit=100)
+            return str(data.get("title") or ""), data.get("tracks") or []
+        except Exception as exc:
+            last_error = exc
+    # Auto-generated mixes/radios (RDEM…) use the watch-playlist renderer
+    # instead of the normal playlist page; get_watch_playlist returns tracks.
+    try:
+        watch = yt.get_watch_playlist(playlistId=playlist_id, limit=100)
+        return "", watch.get("tracks") or []
+    except Exception:
+        raise last_error if last_error else ValueError("playlist unavailable")
 
 
 def playlist(playlist_id):
     if not playlist_id:
         fail("missing playlist id", code="helper")
     yt = client(required=False)
-    data = None
-    title = ""
-    tracks_raw = []
-    last_error = None
-
-    def try_playlist(pid):
-        nonlocal data, title, tracks_raw
-        got = yt.get_playlist(pid, limit=100)
-        data = got
-        title = str(got.get("title") or "")
-        tracks_raw = got.get("tracks") or []
-
     try:
-        try_playlist(playlist_id)
+        title, tracks_raw = fetch_playlist(yt, playlist_id)
     except Exception as exc:
-        last_error = exc
-        if not playlist_id.startswith("VL"):
-            try:
-                try_playlist("VL" + playlist_id)
-            except Exception as exc2:
-                last_error = exc2
-    if data is None:
-        # Auto-generated mixes/radios (RDEM…) use the watch-playlist renderer
-        # instead of the normal playlist page; ytmusicapi.get_playlist fails
-        # parsing those. get_watch_playlist returns their tracks.
+        if not refresh_browser_auth():
+            fail(clean(exc), code="helper")
+        yt = client(required=False)
         try:
-            watch = yt.get_watch_playlist(playlistId=playlist_id, limit=100)
-            tracks_raw = watch.get("tracks") or []
-            title = ""
-        except Exception:
-            fail(clean(last_error) if last_error else "playlist unavailable", code="helper")
-
+            title, tracks_raw = fetch_playlist(yt, playlist_id)
+        except Exception as exc2:
+            fail(clean(exc2), code="helper")
     tracks = []
     for item in tracks_raw:
-        if item.get("isAvailable") is False:
-            continue
-        vid = item.get("videoId")
-        if not vid:
-            continue
-        artists = []
-        for artist in (item.get("artists") or []):
-            name = artist.get("name") if isinstance(artist, dict) else str(artist)
-            if name:
-                artists.append(str(name))
-        duration = item.get("duration") or item.get("length") or ""
-        if not duration and item.get("duration_seconds"):
-            secs = int(item.get("duration_seconds") or 0)
-            duration = f"{secs // 60}:{secs % 60:02d}"
-        tracks.append({
-            "id": str(vid),
-            "title": str(item.get("title") or ""),
-            "artists": ", ".join(artists),
-            "duration": str(duration),
-        })
+        track = normalize_track(item)
+        if track:
+            tracks.append(track)
     ok(title=title, tracks=tracks)
 
 def search(query):
@@ -386,6 +461,35 @@ def search(query):
             out.append(p)
     ok(playlists=out)
 
+
+
+
+
+def search_songs(query):
+    if not query.strip():
+        ok(tracks=[])
+        return
+    yt = client(required=False)
+
+    def fetch(yt_obj):
+        return yt_obj.search(query, filter="songs", limit=20) or []
+
+    try:
+        items = fetch(yt)
+    except Exception as exc:
+        if not refresh_browser_auth():
+            fail(clean(exc), code="helper")
+        yt = client(required=False)
+        try:
+            items = fetch(yt)
+        except Exception as exc2:
+            fail(clean(exc2), code="helper")
+    tracks = []
+    for item in items:
+        track = normalize_track(item)
+        if track:
+            tracks.append(track)
+    ok(tracks=tracks)
 
 
 def _resolve_stream(ytdlp, video_id, use_cookies):
@@ -433,6 +537,14 @@ def stream(video_id):
     attempts = [False, True]
     last = None
     for use_cookies in attempts:
+        if use_cookies:
+            # The snapshot may have rotated; refresh a browser session before
+            # trying the private-track cookie fallback.
+            if refresh_browser_auth():
+                try:
+                    write_cookies(load_auth())
+                except Exception:
+                    pass
         resolved, error = _resolve_stream(ytdlp, video_id, use_cookies)
         if resolved:
             url, ua = resolved
@@ -459,6 +571,8 @@ def main():
             playlist(args[1] if len(args) > 1 else "")
         elif cmd == "search":
             search(args[1] if len(args) > 1 else "")
+        elif cmd == "search-songs":
+            search_songs(args[1] if len(args) > 1 else "")
         elif cmd == "stream":
             stream(args[1] if len(args) > 1 else "")
         else:
